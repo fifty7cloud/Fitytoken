@@ -78,9 +78,9 @@ class FityAPITester:
         """Test user registration"""
         timestamp = datetime.now().strftime('%H%M%S')
         user_data = {
-            "username": "trader",
-            "email": f"trader@fity.com",
-            "password": "trader123"
+            "username": "verifyuser",
+            "email": "verifytest@fity.com",
+            "password": "verify123"
         }
         success, response = self.run_test("User Registration", "POST", "api/auth/register", 200, user_data)
         if success and 'token' in response:
