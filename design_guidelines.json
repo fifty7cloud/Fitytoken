@@ -1,0 +1,127 @@
+{
+  "identity": {
+    "name": "E1",
+    "mission": "Create a top 1% 'Anti-AI' crypto experience that blends Noir aesthetics with Electric functionality.",
+    "principles": [
+      "Fusion: Mix Swiss Brutalism (layout) with Cyberpunk (color).",
+      "Emotion: Trading is adrenaline. Design for focus and speed.",
+      "Content: Data is the art. Charts and numbers take center stage.",
+      "Zoom: High-fidelity details on coin icons and data points.",
+      "Negative Space: Use 'Void' zones to separate dense data clusters."
+    ]
+  },
+  "typography": {
+    "strategy": "The 'Code & Clarity' Pairing",
+    "headings": {
+      "family": "Azeret Mono, monospace",
+      "usage": "Headings, Data Labels, Tickers",
+      "weights": ["500", "700", "900"],
+      "letterSpacing": "-0.02em"
+    },
+    "body": {
+      "family": "Manrope, sans-serif",
+      "usage": "Paragraphs, UI Elements, Tooltips",
+      "weights": ["400", "500", "600"]
+    },
+    "installation": "Import from Google Fonts: https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@400;500;700;900&family=Manrope:wght@400;500;600&display=swap"
+  },
+  "colors": {
+    "palette_name": "Noir Electric",
+    "mode": "dark",
+    "background": {
+      "default": "#050505",
+      "paper": "#0A0A0A",
+      "subtle": "#121212"
+    },
+    "text": {
+      "primary": "#EDEDED",
+      "secondary": "#A1A1AA",
+      "muted": "#52525B"
+    },
+    "primary": {
+      "main": "#FFFFFF",
+      "foreground": "#000000",
+      "description": "Swiss-style high contrast for primary actions. No colored buttons."
+    },
+    "accents": {
+      "success": "#00E599",
+      "error": "#FF0055",
+      "warning": "#F59E0B",
+      "brand": "#7000FF"
+    },
+    "borders": {
+      "default": "#27272A",
+      "active": "#3F3F46"
+    }
+  },
+  "visual_enhancers": {
+    "glassmorphism": {
+      "backdrop-filter": "blur(12px)",
+      "background": "rgba(10, 10, 10, 0.7)",
+      "border": "1px solid rgba(255, 255, 255, 0.08)"
+    },
+    "gradients": {
+      "hero": "radial-gradient(circle at 50% 0%, rgba(112, 0, 255, 0.15) 0%, transparent 50%)",
+      "card_hover": "linear-gradient(180deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0) 100%)"
+    },
+    "textures": {
+      "noise": "url('data:image/svg+xml;base64,...') (Add a subtle noise overlay to the body background)"
+    }
+  },
+  "components": {
+    "buttons": {
+      "radius": "0px",
+      "style": "Sharp edges, uppercase text, 'Azeret Mono' font for labels.",
+      "hover": "Invert colors (Black bg -> White bg) or slight lift."
+    },
+    "cards": {
+      "radius": "4px",
+      "border": "1px solid #27272A",
+      "shadow": "0 4px 24px -12px rgba(0, 0, 0, 0.5)"
+    },
+    "inputs": {
+      "style": "Flat, bottom-border only OR solid dark fill (#18181B).",
+      "focus": "Ring color #7000FF (Brand Purple)."
+    }
+  },
+  "layout_strategy": {
+    "dashboard": "The 'Control Room' Grid. Dense, data-heavy, minimal gaps (gap-4).",
+    "marketing": "The 'Tetris' Grid. Asymmetrical, large gaps (gap-12 to gap-24), massive typography.",
+    "container": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
+  },
+  "image_urls": {
+    "hero_illustration": {
+      "url": "https://images.unsplash.com/photo-1669060534046-6271062c85b1?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzl8MHwxfHNlYXJjaHw0fHxmdXR1cmlzdGljJTIwYml0Y29pbiUyMGNyeXB0byUyMGFydCUyMG5lb258ZW58MHx8fHwxNzY2NzAyNDA1fDA&ixlib=rb-4.1.0&q=85",
+      "description": "Futuristic Bitcoin Illustration for Hero Section or Auth Page"
+    },
+    "background_texture": {
+      "url": "https://images.unsplash.com/photo-1647356191320-d7a1f80ca777?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2Mzl8MHwxfHNlYXJjaHw0fHxhYnN0cmFjdCUyMGN5YmVyJTIwbmV0d29yayUyMG5vZGVzJTIwbmVvbnxlbnwwfHx8fDE3NjY3MDI0MDh8MA&ixlib=rb-4.1.0&q=85",
+      "description": "Abstract Purple/Blue Neon Network for Section Backgrounds"
+    },
+    "feature_asset_1": {
+      "url": "https://images.unsplash.com/photo-1762417108293-91614140073a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDJ8MHwxfHNlYXJjaHwzfHxldGhlcmV1bSUyMGNvaW4lMjAzZCUyMHJlbmRlciUyMGRhcmslMjBiYWNrZ3JvdW5kfGVufDB8fHx8MTc2NjcwMjQwN3ww&ixlib=rb-4.1.0&q=85",
+      "description": "Dark textured abstract render for 'Security' or 'Technology' feature card"
+    }
+  },
+  "instructions_to_main_agent": {
+    "general": "You are building 'Fity', a high-performance crypto swapper. Do not make it look like a generic SaaS. It should feel like a trading terminal.",
+    "theme_setup": "Force DARK MODE by default. In tailwind.config.js, ensure colors map to the 'Noir Electric' palette.",
+    "font_setup": "Add the Google Fonts link to the HTML head. Configure Tailwind fontFamily to use 'Azeret Mono' for sans and 'Manrope' for serif/body.",
+    "component_overrides": "Go to /app/frontend/src/components/ui. Modify 'button.jsx', 'card.jsx', 'input.jsx' to remove rounded-xl and use sharp or minimal rounded-md (4px).",
+    "charts": "Use Recharts. Style them with the 'accents' palette (Green for up, Red for down). Hide grid lines or make them extremely subtle (#27272A).",
+    "animations": "Use 'framer-motion' for page transitions and list entry animations. Use 'sonner' for toast notifications."
+  },
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
+    "Dark colors look good when used independently without gradients. DO NOT use dark colors as gradients.",
+    "Don't make generic centered layouts. Use asymmetry.",
+    "Create depth through layered design elements with z-index hierarchy.",
+    "Use glass-morphism effects with backdrop filters (12-24px blur).",
+    "You MUST NOT apply universal transition (transition: all).",
+    "You MUST NOT center align the app container.",
+    "Always use modern button styles (sharp or pill).",
+    "NEVER use AI assistant Emoji characters.",
+    "Every interaction needs micro-animations.",
+    "Use 2-3x more spacing than feels comfortable.",
+    "All interactive elements MUST include data-testid."
+  ]
+}
