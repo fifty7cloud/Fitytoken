@@ -131,11 +131,12 @@ class FityAPITester:
 
     def test_create_custom_coin(self):
         """Test creating custom coin"""
+        timestamp = datetime.now().strftime('%H%M%S')
         coin_data = {
-            "name": "MoonCoin",
-            "symbol": "MOON",
+            "name": f"VerifyCoin{timestamp}",
+            "symbol": f"VER{timestamp}",
             "initial_supply": 1000000,
-            "description": "A test coin for the moon"
+            "description": "A test coin for verification"
         }
         success, response = self.run_test("Create Custom Coin", "POST", "api/coins/custom", 200, coin_data)
         if success:
