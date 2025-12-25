@@ -331,6 +331,44 @@ async def get_custom_coins():
     coins = await db.custom_coins.find({}, {'_id': 0}).to_list(100)
     return [CustomCoinResponse(**coin) for coin in coins]
 
+# ============= PRICE CACHE =============
+# Simple in-memory cache for prices to avoid rate limits
+price_cache = {}
+price_cache_time = {}
+CACHE_TTL = 60  # 60 seconds cache
+
+def get_cached_price(coin_id: str) -> float:
+    """Get price from cache or fallback"""
+    import time
+    now = time.time()
+    
+    # Check cache
+    if coin_id in price_cache and (now - price_cache_time.get(coin_id, 0)) < CACHE_TTL:
+        return price_cache[coin_id]
+    
+    # Fallback prices
+    fallback = {
+        'bitcoin': 98000, 'ethereum': 3600, 'solana': 180, 'tether': 1,
+        'ripple': 2.2, 'cardano': 0.9, 'dogecoin': 0.32, 'polkadot': 7.5,
+        'avalanche-2': 38, 'chainlink': 22, 'uniswap': 12, 'litecoin': 105
+    }
+    return fallback.get(coin_id, 1)
+
+async def update_price_cache():
+    """Update price cache from CoinGecko"""
+    import time
+    try:
+        data = cg.get_price(
+            ids='bitcoin,ethereum,solana,tether,ripple,cardano,dogecoin',
+            vs_currencies='usd'
+        )
+        now = time.time()
+        for coin_id, info in data.items():
+            price_cache[coin_id] = info['usd']
+            price_cache_time[coin_id] = now
+    except Exception as e:
+        logger.warning(f'Price cache update failed: {e}')
+
 # ============= WALLET ROUTES =============
 
 @api_router.get('/wallet', response_model=WalletResponse)
@@ -353,14 +391,9 @@ async def get_wallet(user: dict = Depends(get_current_user)):
         if custom_coin:
             value_usd = balance['amount'] * custom_coin['current_price']
         else:
-            try:
-                price_data = cg.get_price(ids=coin_id, vs_currencies='usd')
-                if coin_id in price_data:
-                    value_usd = balance['amount'] * price_data[coin_id]['usd']
-            except Exception:
-                # Use fallback prices
-                fallback = {'bitcoin': 98000, 'ethereum': 3600, 'solana': 180, 'tether': 1}
-                value_usd = balance['amount'] * fallback.get(coin_id, 0)
+            # Use cached price instead of API call
+            price = get_cached_price(coin_id)
+            value_usd = balance['amount'] * price
         
         total_usd += value_usd
         balances_with_value.append(WalletBalance(
@@ -461,7 +494,7 @@ async def swap_coins(data: SwapRequest, user: dict = Depends(get_current_user)):
     if not from_balance or from_balance['amount'] < data.amount:
         raise HTTPException(status_code=400, detail='Insufficient balance')
     
-    # Get prices
+    # Get prices using cache
     from_price = 1.0
     to_price = 1.0
     
@@ -472,29 +505,25 @@ async def swap_coins(data: SwapRequest, user: dict = Depends(get_current_user)):
     if from_custom:
         from_price = from_custom['current_price']
     else:
-        try:
-            from_data = cg.get_price(ids=data.from_coin, vs_currencies='usd')
-            from_price = from_data[data.from_coin]['usd']
-        except Exception:
-            fallback = {'bitcoin': 98000, 'ethereum': 3600, 'solana': 180, 'tether': 1}
-            from_price = fallback.get(data.from_coin, 1)
+        from_price = get_cached_price(data.from_coin)
+    
+    # Coin name/symbol mapping
+    coin_info = {
+        'bitcoin': ('BTC', 'Bitcoin'), 'ethereum': ('ETH', 'Ethereum'),
+        'solana': ('SOL', 'Solana'), 'tether': ('USDT', 'Tether'),
+        'ripple': ('XRP', 'Ripple'), 'cardano': ('ADA', 'Cardano'),
+        'dogecoin': ('DOGE', 'Dogecoin'), 'polkadot': ('DOT', 'Polkadot'),
+        'avalanche-2': ('AVAX', 'Avalanche'), 'chainlink': ('LINK', 'Chainlink'),
+        'litecoin': ('LTC', 'Litecoin'), 'uniswap': ('UNI', 'Uniswap')
+    }
     
     if to_custom:
         to_price = to_custom['current_price']
         to_symbol = to_custom['symbol']
         to_name = to_custom['name']
     else:
-        try:
-            to_data = cg.get_price(ids=data.to_coin, vs_currencies='usd')
-            to_price = to_data[data.to_coin]['usd']
-            coins = cg.get_coins_markets(vs_currency='usd', ids=data.to_coin)
-            to_symbol = coins[0]['symbol'].upper() if coins else data.to_coin.upper()
-            to_name = coins[0]['name'] if coins else data.to_coin.title()
-        except Exception:
-            fallback = {'bitcoin': 98000, 'ethereum': 3600, 'solana': 180, 'tether': 1}
-            to_price = fallback.get(data.to_coin, 1)
-            to_symbol = data.to_coin.upper()[:4]
-            to_name = data.to_coin.title()
+        to_price = get_cached_price(data.to_coin)
+        to_symbol, to_name = coin_info.get(data.to_coin, (data.to_coin.upper()[:4], data.to_coin.title()))
     
     # Calculate swap
     rate = from_price / to_price
