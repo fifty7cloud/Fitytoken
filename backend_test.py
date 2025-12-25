@@ -121,7 +121,7 @@ class FityAPITester:
         swap_data = {
             "from_coin": "tether",
             "to_coin": "bitcoin", 
-            "amount": 1000.0
+            "amount": 100.0  # Test with 100 USDT as mentioned in review request
         }
         success, response = self.run_test("Swap Coins", "POST", "api/swap", 200, swap_data)
         if success:
