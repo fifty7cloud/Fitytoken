@@ -93,8 +93,8 @@ class FityAPITester:
     def test_login(self):
         """Test user login"""
         login_data = {
-            "email": "trader@fity.com",
-            "password": "trader123"
+            "email": "verifytest@fity.com",
+            "password": "verify123"
         }
         success, response = self.run_test("User Login", "POST", "api/auth/login", 200, login_data)
         if success and 'token' in response:
