@@ -1,34 +1,95 @@
-.App-logo {
-    height: 40vmin;
-    pointer-events: none;
+/* Fity Custom Styles */
+
+.price-up {
+  color: #00E599;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-    .App-logo {
-        animation: App-logo-spin infinite 20s linear;
-    }
+.price-down {
+  color: #FF0055;
 }
 
-.App-header {
-    background-color: #0f0f10;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(10px + 2vmin);
-    color: white;
+.coin-card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.App-link {
-    color: #61dafb;
+.coin-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 32px -8px rgba(112, 0, 255, 0.3);
 }
 
-@keyframes App-logo-spin {
-    from {
-        transform: rotate(0deg);
-    }
-    to {
-        transform: rotate(360deg);
-    }
+.swap-input {
+  background: #0A0A0A;
+  border: 1px solid #27272A;
+  transition: border-color 0.2s ease;
+}
+
+.swap-input:focus-within {
+  border-color: #7000FF;
+}
+
+.glow-brand {
+  box-shadow: 0 0 20px rgba(112, 0, 255, 0.3);
+}
+
+.glow-success {
+  box-shadow: 0 0 20px rgba(0, 229, 153, 0.3);
+}
+
+/* Animated background grid */
+.grid-bg {
+  background-image: 
+    linear-gradient(rgba(39, 39, 42, 0.3) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(39, 39, 42, 0.3) 1px, transparent 1px);
+  background-size: 50px 50px;
+}
+
+/* Stats card */
+.stats-value {
+  font-family: 'Azeret Mono', monospace;
+  font-weight: 700;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+
+/* Table styles */
+.market-table th {
+  font-family: 'Azeret Mono', monospace;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #52525B;
+}
+
+.market-table td {
+  font-family: 'Azeret Mono', monospace;
+}
+
+/* Skeleton loading */
+.skeleton {
+  background: linear-gradient(90deg, #0A0A0A 25%, #121212 50%, #0A0A0A 75%);
+  background-size: 200% 100%;
+  animation: skeleton-loading 1.5s infinite;
+}
+
+@keyframes skeleton-loading {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* Pulse animation for live indicator */
+.pulse-live {
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
 }
