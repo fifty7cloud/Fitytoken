@@ -606,11 +606,408 @@ async def get_transactions(user: dict = Depends(get_current_user), limit: int = 
     
     return [TransactionResponse(**tx) for tx in txs]
 
+# ============= EXTERNAL WALLET CONNECTION =============
+
+class WalletConnectRequest(BaseModel):
+    wallet_address: str
+    wallet_type: str  # metamask, phantom, solflare
+    chain: str  # ethereum, solana, fantom
+
+class WalletConnectResponse(BaseModel):
+    id: str
+    user_id: str
+    wallet_address: str
+    wallet_type: str
+    chain: str
+    connected_at: str
+
+class TransferRequest(BaseModel):
+    to_user_id: str
+    coin_id: str
+    amount: float
+
+@api_router.post('/wallet/connect', response_model=WalletConnectResponse)
+async def connect_external_wallet(data: WalletConnectRequest, user: dict = Depends(get_current_user)):
+    """Connect an external wallet (MetaMask, Phantom, Solflare) to user account"""
+    # Check if wallet already connected to another user
+    existing = await db.external_wallets.find_one({'wallet_address': data.wallet_address.lower()})
+    if existing and existing.get('user_id') != user['id']:
+        raise HTTPException(status_code=400, detail='Wallet already connected to another account')
+    
+    wallet_id = str(uuid.uuid4())
+    wallet_doc = {
+        'id': wallet_id,
+        'user_id': user['id'],
+        'wallet_address': data.wallet_address.lower(),
+        'wallet_type': data.wallet_type,
+        'chain': data.chain,
+        'connected_at': datetime.now(timezone.utc).isoformat()
+    }
+    
+    # Upsert - update if exists, insert if not
+    await db.external_wallets.update_one(
+        {'user_id': user['id'], 'chain': data.chain},
+        {'$set': wallet_doc},
+        upsert=True
+    )
+    
+    return WalletConnectResponse(**wallet_doc)
+
+@api_router.get('/wallet/external')
+async def get_external_wallets(user: dict = Depends(get_current_user)):
+    """Get all external wallets connected to user"""
+    wallets = await db.external_wallets.find({'user_id': user['id']}, {'_id': 0}).to_list(10)
+    return wallets
+
+@api_router.delete('/wallet/external/{chain}')
+async def disconnect_external_wallet(chain: str, user: dict = Depends(get_current_user)):
+    """Disconnect an external wallet"""
+    result = await db.external_wallets.delete_one({'user_id': user['id'], 'chain': chain})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail='Wallet not found')
+    return {'success': True, 'message': f'{chain} wallet disconnected'}
+
+@api_router.post('/wallet/transfer')
+async def transfer_to_user(data: TransferRequest, user: dict = Depends(get_current_user)):
+    """Transfer tokens to another Fity user"""
+    if data.amount <= 0:
+        raise HTTPException(status_code=400, detail='Amount must be positive')
+    
+    # Check recipient exists
+    recipient = await db.users.find_one({'id': data.to_user_id}, {'_id': 0})
+    if not recipient:
+        raise HTTPException(status_code=404, detail='Recipient not found')
+    
+    if recipient['id'] == user['id']:
+        raise HTTPException(status_code=400, detail='Cannot transfer to yourself')
+    
+    # Get sender wallet
+    sender_wallet = await db.wallets.find_one({'user_id': user['id']}, {'_id': 0})
+    if not sender_wallet:
+        raise HTTPException(status_code=404, detail='Wallet not found')
+    
+    # Check balance
+    sender_balances = sender_wallet.get('balances', [])
+    sender_balance = None
+    coin_info = None
+    for b in sender_balances:
+        if b['coin_id'] == data.coin_id:
+            sender_balance = b
+            coin_info = {'symbol': b['symbol'], 'name': b['name']}
+            break
+    
+    if not sender_balance or sender_balance['amount'] < data.amount:
+        raise HTTPException(status_code=400, detail='Insufficient balance')
+    
+    # Deduct from sender
+    sender_balance['amount'] -= data.amount
+    await db.wallets.update_one(
+        {'user_id': user['id']},
+        {'$set': {'balances': sender_balances}}
+    )
+    
+    # Add to recipient
+    recipient_wallet = await db.wallets.find_one({'user_id': data.to_user_id}, {'_id': 0})
+    if recipient_wallet:
+        recipient_balances = recipient_wallet.get('balances', [])
+        found = False
+        for b in recipient_balances:
+            if b['coin_id'] == data.coin_id:
+                b['amount'] += data.amount
+                found = True
+                break
+        if not found:
+            recipient_balances.append({
+                'coin_id': data.coin_id,
+                'symbol': coin_info['symbol'],
+                'name': coin_info['name'],
+                'amount': data.amount
+            })
+        await db.wallets.update_one(
+            {'user_id': data.to_user_id},
+            {'$set': {'balances': recipient_balances}}
+        )
+    else:
+        await db.wallets.insert_one({
+            'user_id': data.to_user_id,
+            'balances': [{
+                'coin_id': data.coin_id,
+                'symbol': coin_info['symbol'],
+                'name': coin_info['name'],
+                'amount': data.amount
+            }]
+        })
+    
+    # Record transactions for both users
+    transfer_id = str(uuid.uuid4())
+    timestamp = datetime.now(timezone.utc).isoformat()
+    
+    await db.transactions.insert_many([
+        {
+            'id': str(uuid.uuid4()),
+            'user_id': user['id'],
+            'type': 'transfer_out',
+            'coin_id': data.coin_id,
+            'amount': data.amount,
+            'timestamp': timestamp,
+            'details': {'to_user': data.to_user_id, 'transfer_id': transfer_id}
+        },
+        {
+            'id': str(uuid.uuid4()),
+            'user_id': data.to_user_id,
+            'type': 'transfer_in',
+            'coin_id': data.coin_id,
+            'amount': data.amount,
+            'timestamp': timestamp,
+            'details': {'from_user': user['id'], 'transfer_id': transfer_id}
+        }
+    ])
+    
+    return {
+        'success': True,
+        'transfer_id': transfer_id,
+        'amount': data.amount,
+        'coin': coin_info['symbol'],
+        'to_user': data.to_user_id
+    }
+
+# ============= STRIPE PAYMENT - BUY TOKENS =============
+
+from fastapi import Request
+from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionRequest, CheckoutSessionResponse, CheckoutStatusResponse
+
+# Token packages (prices in USD)
+TOKEN_PACKAGES = {
+    'starter': {'usdt': 100.0, 'price': 100.0, 'name': 'Starter Pack'},
+    'trader': {'usdt': 500.0, 'price': 500.0, 'name': 'Trader Pack'},
+    'whale': {'usdt': 1000.0, 'price': 1000.0, 'name': 'Whale Pack'},
+    'custom': {'price_per_usdt': 1.0}  # For custom amounts
+}
+
+class BuyTokensRequest(BaseModel):
+    package_id: str
+    origin_url: str
+    custom_amount: Optional[float] = None
+
+@api_router.post('/payments/buy-tokens')
+async def create_buy_tokens_checkout(data: BuyTokensRequest, request: Request, user: dict = Depends(get_current_user)):
+    """Create a Stripe checkout session to buy USDT tokens"""
+    
+    if data.package_id not in TOKEN_PACKAGES:
+        raise HTTPException(status_code=400, detail='Invalid package')
+    
+    package = TOKEN_PACKAGES[data.package_id]
+    
+    # Calculate amount
+    if data.package_id == 'custom':
+        if not data.custom_amount or data.custom_amount < 10:
+            raise HTTPException(status_code=400, detail='Minimum custom amount is $10')
+        amount = float(data.custom_amount)
+        usdt_amount = amount  # 1:1 for simplicity
+        package_name = f'Custom ${int(amount)} USDT'
+    else:
+        amount = package['price']
+        usdt_amount = package['usdt']
+        package_name = package['name']
+    
+    # Initialize Stripe
+    stripe_key = os.environ.get('STRIPE_API_KEY')
+    host_url = str(request.base_url).rstrip('/')
+    webhook_url = f"{host_url}/api/webhook/stripe"
+    stripe_checkout = StripeCheckout(api_key=stripe_key, webhook_url=webhook_url)
+    
+    # Build URLs from frontend origin
+    success_url = f"{data.origin_url}/dashboard?payment=success&session_id={{CHECKOUT_SESSION_ID}}"
+    cancel_url = f"{data.origin_url}/buy"
+    
+    # Create checkout session
+    checkout_request = CheckoutSessionRequest(
+        amount=float(amount),
+        currency='usd',
+        success_url=success_url,
+        cancel_url=cancel_url,
+        metadata={
+            'user_id': user['id'],
+            'package_id': data.package_id,
+            'usdt_amount': str(usdt_amount),
+            'package_name': package_name
+        }
+    )
+    
+    session = await stripe_checkout.create_checkout_session(checkout_request)
+    
+    # Record payment transaction as pending
+    await db.payment_transactions.insert_one({
+        'id': str(uuid.uuid4()),
+        'session_id': session.session_id,
+        'user_id': user['id'],
+        'amount': amount,
+        'currency': 'usd',
+        'usdt_amount': usdt_amount,
+        'package_id': data.package_id,
+        'package_name': package_name,
+        'payment_status': 'pending',
+        'created_at': datetime.now(timezone.utc).isoformat()
+    })
+    
+    return {
+        'checkout_url': session.url,
+        'session_id': session.session_id
+    }
+
+@api_router.get('/payments/status/{session_id}')
+async def get_payment_status(session_id: str, user: dict = Depends(get_current_user)):
+    """Check payment status and credit tokens if successful"""
+    
+    # Get payment record
+    payment = await db.payment_transactions.find_one({'session_id': session_id}, {'_id': 0})
+    if not payment:
+        raise HTTPException(status_code=404, detail='Payment not found')
+    
+    if payment['user_id'] != user['id']:
+        raise HTTPException(status_code=403, detail='Not authorized')
+    
+    # If already processed, return status
+    if payment['payment_status'] in ['paid', 'completed']:
+        return {'status': 'completed', 'payment_status': 'paid', 'credited': True}
+    
+    # Check with Stripe
+    stripe_key = os.environ.get('STRIPE_API_KEY')
+    stripe_checkout = StripeCheckout(api_key=stripe_key, webhook_url='')
+    
+    try:
+        status = await stripe_checkout.get_checkout_status(session_id)
+        
+        if status.payment_status == 'paid':
+            # Credit tokens to user
+            usdt_amount = float(payment['usdt_amount'])
+            
+            wallet = await db.wallets.find_one({'user_id': user['id']}, {'_id': 0})
+            if wallet:
+                balances = wallet.get('balances', [])
+                found = False
+                for b in balances:
+                    if b['coin_id'] == 'tether':
+                        b['amount'] += usdt_amount
+                        found = True
+                        break
+                if not found:
+                    balances.append({
+                        'coin_id': 'tether',
+                        'symbol': 'USDT',
+                        'name': 'Tether',
+                        'amount': usdt_amount
+                    })
+                await db.wallets.update_one(
+                    {'user_id': user['id']},
+                    {'$set': {'balances': balances}}
+                )
+            
+            # Update payment status
+            await db.payment_transactions.update_one(
+                {'session_id': session_id},
+                {'$set': {'payment_status': 'paid', 'completed_at': datetime.now(timezone.utc).isoformat()}}
+            )
+            
+            # Record transaction
+            await db.transactions.insert_one({
+                'id': str(uuid.uuid4()),
+                'user_id': user['id'],
+                'type': 'purchase',
+                'coin_id': 'tether',
+                'amount': usdt_amount,
+                'timestamp': datetime.now(timezone.utc).isoformat(),
+                'details': {
+                    'package': payment['package_name'],
+                    'paid_usd': payment['amount'],
+                    'session_id': session_id
+                }
+            })
+            
+            return {'status': 'completed', 'payment_status': 'paid', 'credited': True, 'amount': usdt_amount}
+        
+        elif status.status == 'expired':
+            await db.payment_transactions.update_one(
+                {'session_id': session_id},
+                {'$set': {'payment_status': 'expired'}}
+            )
+            return {'status': 'expired', 'payment_status': 'expired', 'credited': False}
+        
+        return {'status': status.status, 'payment_status': status.payment_status, 'credited': False}
+    
+    except Exception as e:
+        logger.error(f'Payment status check error: {e}')
+        return {'status': 'pending', 'payment_status': 'pending', 'credited': False}
+
+@api_router.post('/webhook/stripe')
+async def stripe_webhook(request: Request):
+    """Handle Stripe webhooks"""
+    try:
+        body = await request.body()
+        signature = request.headers.get('Stripe-Signature')
+        
+        stripe_key = os.environ.get('STRIPE_API_KEY')
+        stripe_checkout = StripeCheckout(api_key=stripe_key, webhook_url='')
+        
+        webhook_response = await stripe_checkout.handle_webhook(body, signature)
+        
+        if webhook_response.payment_status == 'paid':
+            session_id = webhook_response.session_id
+            metadata = webhook_response.metadata
+            
+            # Credit tokens
+            user_id = metadata.get('user_id')
+            usdt_amount = float(metadata.get('usdt_amount', 0))
+            
+            if user_id and usdt_amount > 0:
+                wallet = await db.wallets.find_one({'user_id': user_id}, {'_id': 0})
+                if wallet:
+                    balances = wallet.get('balances', [])
+                    found = False
+                    for b in balances:
+                        if b['coin_id'] == 'tether':
+                            b['amount'] += usdt_amount
+                            found = True
+                            break
+                    if not found:
+                        balances.append({
+                            'coin_id': 'tether',
+                            'symbol': 'USDT',
+                            'name': 'Tether',
+                            'amount': usdt_amount
+                        })
+                    await db.wallets.update_one(
+                        {'user_id': user_id},
+                        {'$set': {'balances': balances}}
+                    )
+                
+                await db.payment_transactions.update_one(
+                    {'session_id': session_id},
+                    {'$set': {'payment_status': 'paid', 'completed_at': datetime.now(timezone.utc).isoformat()}}
+                )
+        
+        return {'received': True}
+    except Exception as e:
+        logger.error(f'Webhook error: {e}')
+        return {'received': False, 'error': str(e)}
+
+@api_router.get('/payments/packages')
+async def get_token_packages():
+    """Get available token packages"""
+    return {
+        'packages': [
+            {'id': 'starter', 'name': 'Starter Pack', 'usdt': 100, 'price': 100},
+            {'id': 'trader', 'name': 'Trader Pack', 'usdt': 500, 'price': 500},
+            {'id': 'whale', 'name': 'Whale Pack', 'usdt': 1000, 'price': 1000},
+        ],
+        'custom': {'min_amount': 10, 'price_per_usdt': 1.0}
+    }
+
 # ============= ROOT =============
 
 @api_router.get('/')
 async def root():
-    return {'message': 'Fity API - Crypto Swap Platform', 'version': '1.0.0'}
+    return {'message': 'Fity API - Crypto Swap Platform', 'version': '2.0.0', 'features': ['swap', 'wallet', 'payments', 'external_wallets']}
 
 # Include router
 app.include_router(api_router)
