@@ -19,8 +19,14 @@ export const api = {
   getCustomCoins: () => 
     axios.get(`${API}/coins/custom`),
   
+  getCustomCoin: (coinId) =>
+    axios.get(`${API}/coins/custom/${coinId}`),
+  
   createCustomCoin: (data) => 
     axios.post(`${API}/coins/custom`, data, { headers: getHeaders() }),
+  
+  buyCustomCoin: (coinId, amountUsd) =>
+    axios.post(`${API}/coins/custom/${coinId}/buy?amount_usd=${amountUsd}`, {}, { headers: getHeaders() }),
   
   // Wallet
   getWallet: () => 
