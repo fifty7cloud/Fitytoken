@@ -983,24 +983,33 @@ async def transfer_to_user(data: TransferRequest, user: dict = Depends(get_curre
             coin_info = {'symbol': b['symbol'], 'name': b['name']}
             break
     
-    if not sender_balance or sender_balance['amount'] < data.amount:
-        raise HTTPException(status_code=400, detail='Insufficient balance')
+    # Calculate fee
+    fee_rate = PLATFORM_FEES['transfer']  # 0.5% fee
+    fee = data.amount * fee_rate
+    net_amount = data.amount - fee
+    total_deduct = data.amount  # Total to deduct from sender (includes fee)
     
-    # Deduct from sender
-    sender_balance['amount'] -= data.amount
+    if not sender_balance or sender_balance['amount'] < total_deduct:
+        raise HTTPException(status_code=400, detail='Insufficient balance (including 0.5% transfer fee)')
+    
+    # Collect platform fee
+    await collect_platform_fee('transfer', data.amount, data.coin_id, coin_info['symbol'], coin_info['name'], user['id'])
+    
+    # Deduct from sender (full amount including fee)
+    sender_balance['amount'] -= total_deduct
     await db.wallets.update_one(
         {'user_id': user['id']},
         {'$set': {'balances': sender_balances}}
     )
     
-    # Add to recipient
+    # Add to recipient (net amount after fee)
     recipient_wallet = await db.wallets.find_one({'user_id': data.to_user_id}, {'_id': 0})
     if recipient_wallet:
         recipient_balances = recipient_wallet.get('balances', [])
         found = False
         for b in recipient_balances:
             if b['coin_id'] == data.coin_id:
-                b['amount'] += data.amount
+                b['amount'] += net_amount
                 found = True
                 break
         if not found:
@@ -1008,7 +1017,7 @@ async def transfer_to_user(data: TransferRequest, user: dict = Depends(get_curre
                 'coin_id': data.coin_id,
                 'symbol': coin_info['symbol'],
                 'name': coin_info['name'],
-                'amount': data.amount
+                'amount': net_amount
             })
         await db.wallets.update_one(
             {'user_id': data.to_user_id},
@@ -1021,7 +1030,7 @@ async def transfer_to_user(data: TransferRequest, user: dict = Depends(get_curre
                 'coin_id': data.coin_id,
                 'symbol': coin_info['symbol'],
                 'name': coin_info['name'],
-                'amount': data.amount
+                'amount': net_amount
             }]
         })
     
