@@ -1219,6 +1219,12 @@ async def root():
 # Include router
 app.include_router(api_router)
 
+# Health check endpoint for Kubernetes (must be at root level, not under /api)
+@app.get('/health')
+async def health_check():
+    """Health check endpoint for Kubernetes deployment"""
+    return {'status': 'healthy', 'service': 'fity-api'}
+
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
