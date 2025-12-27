@@ -102,6 +102,8 @@ class CustomCoinCreate(BaseModel):
     initial_supply: float
     description: Optional[str] = ""
     icon_url: Optional[str] = ""
+    enable_graduation: Optional[bool] = True
+    graduation_target: Optional[float] = 10000.0  # $10,000 default
 
 class CustomCoinResponse(BaseModel):
     id: str
@@ -113,6 +115,15 @@ class CustomCoinResponse(BaseModel):
     description: str
     icon_url: str
     created_at: str
+    # Graduation fields
+    graduation_enabled: Optional[bool] = False
+    graduation_target: Optional[float] = 0
+    graduation_progress: Optional[float] = 0
+    graduation_percentage: Optional[float] = 0
+    is_graduated: Optional[bool] = True
+    is_presale: Optional[bool] = False
+    creator_has_bought: Optional[bool] = False
+    presale_buyers: Optional[int] = 0
 
 class TransactionResponse(BaseModel):
     id: str
