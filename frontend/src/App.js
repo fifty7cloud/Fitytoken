@@ -14,6 +14,9 @@ import Market from './pages/Market';
 import Swap from './pages/Swap';
 import CreateCoin from './pages/CreateCoin';
 import Transactions from './pages/Transactions';
+import BuyTokens from './pages/BuyTokens';
+import ConnectWallet from './pages/ConnectWallet';
+import Transfer from './pages/Transfer';
 
 // Protected Route wrapper
 function ProtectedRoute({ children }) {
@@ -74,6 +77,30 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <Transactions />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/buy"
+          element={
+            <ProtectedRoute>
+              <BuyTokens />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/connect-wallet"
+          element={
+            <ProtectedRoute>
+              <ConnectWallet />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/transfer"
+          element={
+            <ProtectedRoute>
+              <Transfer />
             </ProtectedRoute>
           }
         />

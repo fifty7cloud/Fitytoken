@@ -36,4 +36,28 @@ export const api = {
   // Transactions
   getTransactions: (limit = 50) => 
     axios.get(`${API}/transactions?limit=${limit}`, { headers: getHeaders() }),
+
+  // External Wallets
+  connectExternalWallet: (walletAddress, walletType, chain) =>
+    axios.post(`${API}/wallet/connect`, { wallet_address: walletAddress, wallet_type: walletType, chain }, { headers: getHeaders() }),
+  
+  getExternalWallets: () =>
+    axios.get(`${API}/wallet/external`, { headers: getHeaders() }),
+  
+  disconnectExternalWallet: (chain) =>
+    axios.delete(`${API}/wallet/external/${chain}`, { headers: getHeaders() }),
+
+  // Transfers
+  transfer: (toUserId, coinId, amount) =>
+    axios.post(`${API}/wallet/transfer`, { to_user_id: toUserId, coin_id: coinId, amount }, { headers: getHeaders() }),
+
+  // Payments
+  getTokenPackages: () =>
+    axios.get(`${API}/payments/packages`),
+  
+  buyTokens: (packageId, originUrl, customAmount = null) =>
+    axios.post(`${API}/payments/buy-tokens`, { package_id: packageId, origin_url: originUrl, custom_amount: customAmount }, { headers: getHeaders() }),
+  
+  getPaymentStatus: (sessionId) =>
+    axios.get(`${API}/payments/status/${sessionId}`, { headers: getHeaders() }),
 };
