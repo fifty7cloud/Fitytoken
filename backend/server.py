@@ -813,10 +813,15 @@ async def swap_coins(data: SwapRequest, user: dict = Depends(get_current_user)):
     
     # Calculate swap
     rate = from_price / to_price
-    fee_rate = 0.003  # 0.3% fee
+    fee_rate = PLATFORM_FEES['swap']  # 0.3% fee
     fee = data.amount * fee_rate
     net_amount = data.amount - fee
     to_amount = net_amount * rate
+    
+    # Collect platform fee
+    from_symbol = from_balance['symbol']
+    from_name = from_balance['name']
+    await collect_platform_fee('swap', data.amount, data.from_coin, from_symbol, from_name, user['id'])
     
     # Update balances
     for b in balances:
