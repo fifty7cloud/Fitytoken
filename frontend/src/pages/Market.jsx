@@ -124,19 +124,46 @@ export default function Market() {
                     <motion.div
                       key={coin.id}
                       whileHover={{ y: -4 }}
-                      onClick={() => handleCoinClick(coin.id)}
+                      onClick={() => navigate(`/coin/${coin.id}`)}
                       className="bg-[#0A0A0A] border border-[#27272A] p-4 cursor-pointer coin-card"
                       data-testid={`custom-coin-${coin.id}`}
                     >
-                      <div className="flex items-center gap-3 mb-4">
+                      <div className="flex items-center gap-3 mb-3">
                         <div className="w-10 h-10 rounded-full bg-[#7000FF]/20 flex items-center justify-center">
                           <span className="font-mono font-bold text-[#7000FF]">{coin.symbol.slice(0, 2)}</span>
                         </div>
-                        <div>
-                          <h3 className="font-mono font-bold">{coin.name}</h3>
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-mono font-bold truncate">{coin.name}</h3>
                           <p className="text-[#52525B] font-mono text-sm">{coin.symbol}</p>
                         </div>
+                        {coin.graduation_enabled && !coin.is_graduated && (
+                          <span className="px-1.5 py-0.5 bg-[#7000FF]/10 text-[#7000FF] text-xs font-mono flex-shrink-0">
+                            PRESALE
+                          </span>
+                        )}
+                        {coin.is_graduated && coin.graduation_enabled && (
+                          <span className="px-1.5 py-0.5 bg-success/10 text-success text-xs font-mono flex-shrink-0">
+                            ✓
+                          </span>
+                        )}
                       </div>
+                      
+                      {/* Graduation Progress Bar */}
+                      {coin.graduation_enabled && !coin.is_graduated && (
+                        <div className="mb-3">
+                          <div className="flex justify-between text-xs mb-1">
+                            <span className="text-[#52525B]">Graduation</span>
+                            <span className="text-[#7000FF] font-mono">{Math.round(coin.graduation_percentage || 0)}%</span>
+                          </div>
+                          <div className="h-1.5 bg-[#121212] overflow-hidden">
+                            <div 
+                              className="h-full bg-gradient-to-r from-[#7000FF] to-[#9333EA]"
+                              style={{ width: `${coin.graduation_percentage || 0}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                      
                       <div className="space-y-2">
                         <div className="flex justify-between">
                           <span className="text-[#52525B] text-sm">Price</span>
