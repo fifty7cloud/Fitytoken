@@ -159,6 +159,73 @@ class FityAPITester:
         """Test individual coin price"""
         return self.run_test("Get Bitcoin Price", "GET", "api/coins/price/bitcoin", 200)
 
+    # ============= NEW WALLET & PAYMENT TESTS =============
+    
+    def test_get_payment_packages(self):
+        """Test get payment packages"""
+        success, response = self.run_test("Get Payment Packages", "GET", "api/payments/packages", 200)
+        if success:
+            packages = response.get('packages', [])
+            print(f"   Found {len(packages)} packages")
+            for pkg in packages:
+                print(f"   - {pkg['name']}: ${pkg['price']} for {pkg['usdt']} USDT")
+        return success
+
+    def test_connect_external_wallet(self):
+        """Test connecting external wallet"""
+        wallet_data = {
+            "wallet_address": "0x742d35Cc6634C0532925a3b8D4C9db96590e4CAF",
+            "wallet_type": "metamask",
+            "chain": "ethereum"
+        }
+        success, response = self.run_test("Connect External Wallet", "POST", "api/wallet/connect", 200, wallet_data)
+        if success:
+            print(f"   Connected {response.get('wallet_type')} wallet on {response.get('chain')}")
+        return success
+
+    def test_get_external_wallets(self):
+        """Test get external wallets"""
+        success, response = self.run_test("Get External Wallets", "GET", "api/wallet/external", 200)
+        if success:
+            print(f"   Found {len(response)} external wallets")
+        return success
+
+    def test_transfer_to_user(self):
+        """Test transfer to another user"""
+        # First create another user to transfer to
+        timestamp = datetime.now().strftime('%H%M%S')
+        recipient_data = {
+            "username": f"recipient{timestamp}",
+            "email": f"recipient{timestamp}@test.com",
+            "password": "test123"
+        }
+        reg_success, reg_response = self.run_test("Create Recipient User", "POST", "api/auth/register", 200, recipient_data)
+        
+        if reg_success:
+            recipient_id = reg_response['user']['id']
+            transfer_data = {
+                "to_user_id": recipient_id,
+                "coin_id": "tether",
+                "amount": 50.0
+            }
+            success, response = self.run_test("Transfer to User", "POST", "api/wallet/transfer", 200, transfer_data)
+            if success:
+                print(f"   Transferred {response.get('amount')} {response.get('coin')} to user {recipient_id}")
+            return success
+        return False
+
+    def test_buy_tokens_checkout(self):
+        """Test creating buy tokens checkout session"""
+        buy_data = {
+            "package_id": "starter",
+            "origin_url": "https://crypto-fity.preview.emergentagent.com"
+        }
+        success, response = self.run_test("Create Buy Tokens Checkout", "POST", "api/payments/buy-tokens", 200, buy_data)
+        if success:
+            print(f"   Checkout URL: {response.get('checkout_url')[:50]}...")
+            print(f"   Session ID: {response.get('session_id')}")
+        return success
+
 def main():
     print("🚀 Starting Fity API Tests...")
     print("=" * 50)
