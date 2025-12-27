@@ -343,6 +343,13 @@ def main():
     tester.test_create_custom_coin()
     tester.test_get_custom_coins()
     
+    # Test graduation feature
+    print("\n🎓 Testing Crypto Graduation...")
+    tester.test_create_graduation_coin()
+    tester.test_get_graduation_coin()
+    tester.test_buy_graduation_coin_as_creator()
+    tester.test_buy_graduation_coin_progress()
+    
     # Test transactions
     print("\n📋 Testing Transactions...")
     tester.test_get_transactions()
