@@ -5,9 +5,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
-import { Wallet, TrendingUp, ArrowLeftRight, PlusCircle, History, LogOut, User, Menu } from 'lucide-react';
+import { Wallet, TrendingUp, ArrowLeftRight, PlusCircle, History, LogOut, User, Menu, CreditCard, Link2, Send } from 'lucide-react';
 import { useState } from 'react';
 
 export function Navbar() {
@@ -20,7 +21,13 @@ export function Navbar() {
     { path: '/dashboard', label: 'Dashboard', icon: Wallet },
     { path: '/market', label: 'Market', icon: TrendingUp },
     { path: '/swap', label: 'Swap', icon: ArrowLeftRight },
+    { path: '/buy', label: 'Buy', icon: CreditCard },
+  ];
+
+  const moreLinks = [
     { path: '/create', label: 'Create Coin', icon: PlusCircle },
+    { path: '/transfer', label: 'Send', icon: Send },
+    { path: '/connect-wallet', label: 'Connect Wallet', icon: Link2 },
     { path: '/transactions', label: 'History', icon: History },
   ];
 
@@ -67,22 +74,51 @@ export function Navbar() {
           )}
 
           {/* User Menu */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
             {user ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" className="gap-2" data-testid="user-menu-btn">
-                    <User size={16} />
-                    <span className="hidden sm:inline font-mono">{user.username}</span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
-                  <DropdownMenuItem onClick={handleLogout} data-testid="logout-btn">
-                    <LogOut size={16} className="mr-2" />
-                    Logout
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <>
+                {/* More dropdown for secondary links */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" className="hidden md:flex gap-2 font-mono text-sm" data-testid="more-menu-btn">
+                      <Menu size={16} />
+                      More
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48">
+                    {moreLinks.map((link) => {
+                      const Icon = link.icon;
+                      return (
+                        <DropdownMenuItem key={link.path} onClick={() => navigate(link.path)} data-testid={`more-${link.path.slice(1)}`}>
+                          <Icon size={16} className="mr-2" />
+                          {link.label}
+                        </DropdownMenuItem>
+                      );
+                    })}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+
+                {/* User menu */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" className="gap-2" data-testid="user-menu-btn">
+                      <User size={16} />
+                      <span className="hidden sm:inline font-mono">{user.username}</span>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem onClick={() => navigate('/connect-wallet')} data-testid="menu-connect-wallet">
+                      <Link2 size={16} className="mr-2" />
+                      Connect Wallet
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={handleLogout} data-testid="logout-btn">
+                      <LogOut size={16} className="mr-2" />
+                      Logout
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
             ) : (
               <div className="flex items-center gap-2">
                 <Link to="/login">
@@ -92,7 +128,7 @@ export function Navbar() {
                   <Button data-testid="register-nav-btn">Get Started</Button>
                 </Link>
               </div>
-            )}
+            )}}
 
             {/* Mobile Menu Toggle */}
             {user && (
@@ -112,7 +148,7 @@ export function Navbar() {
         {/* Mobile Nav */}
         {user && mobileOpen && (
           <div className="md:hidden pb-4 space-y-1" data-testid="mobile-nav">
-            {navLinks.map((link) => {
+            {[...navLinks, ...moreLinks].map((link) => {
               const Icon = link.icon;
               const isActive = location.pathname === link.path;
               return (
