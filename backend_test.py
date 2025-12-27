@@ -144,6 +144,87 @@ class FityAPITester:
             print(f"   Supply: {response.get('total_supply')}")
         return success
 
+    def test_create_graduation_coin(self):
+        """Test creating custom coin with graduation enabled"""
+        timestamp = datetime.now().strftime('%H%M%S')
+        coin_data = {
+            "name": f"GradCoin{timestamp}",
+            "symbol": f"GRAD{timestamp}",
+            "initial_supply": 1000000,
+            "description": "A test coin with graduation enabled",
+            "enable_graduation": True,
+            "graduation_target": 5000.0
+        }
+        success, response = self.run_test("Create Graduation Coin", "POST", "api/coins/custom", 200, coin_data)
+        if success:
+            print(f"   Created graduation coin: {response.get('name')} ({response.get('symbol')})")
+            print(f"   Graduation enabled: {response.get('graduation_enabled')}")
+            print(f"   Target: ${response.get('graduation_target')}")
+            print(f"   Is presale: {response.get('is_presale')}")
+            self.graduation_coin_id = response.get('id')
+        return success
+
+    def test_get_graduation_coin(self):
+        """Test getting graduation coin details"""
+        if not hasattr(self, 'graduation_coin_id'):
+            print("   No graduation coin ID available")
+            return False
+        
+        success, response = self.run_test("Get Graduation Coin", "GET", f"api/coins/custom/{self.graduation_coin_id}", 200)
+        if success:
+            print(f"   Graduation percentage: {response.get('graduation_percentage', 0)}%")
+            print(f"   Progress: ${response.get('graduation_progress', 0)}")
+            print(f"   Creator has bought: {response.get('creator_has_bought', False)}")
+            print(f"   Is graduated: {response.get('is_graduated', False)}")
+        return success
+
+    def test_buy_graduation_coin_as_creator(self):
+        """Test buying graduation coin as creator (first purchase)"""
+        if not hasattr(self, 'graduation_coin_id'):
+            print("   No graduation coin ID available")
+            return False
+        
+        success, response = self.run_test("Buy Graduation Coin (Creator)", "POST", f"api/coins/custom/{self.graduation_coin_id}/buy?amount_usd=1000", 200)
+        if success:
+            print(f"   Tokens received: {response.get('tokens_received')}")
+            print(f"   Is presale: {response.get('is_presale')}")
+            print(f"   Graduation %: {response.get('graduation_percentage')}%")
+            print(f"   Message: {response.get('message')}")
+        return success
+
+    def test_buy_graduation_coin_progress(self):
+        """Test buying graduation coin to increase progress"""
+        if not hasattr(self, 'graduation_coin_id'):
+            print("   No graduation coin ID available")
+            return False
+        
+        # Create another user to buy from
+        timestamp = datetime.now().strftime('%H%M%S')
+        buyer_data = {
+            "username": f"buyer{timestamp}",
+            "email": f"buyer{timestamp}@test.com",
+            "password": "test123"
+        }
+        reg_success, reg_response = self.run_test("Create Buyer User", "POST", "api/auth/register", 200, buyer_data)
+        
+        if reg_success:
+            # Store original token
+            original_token = self.token
+            # Use buyer token
+            self.token = reg_response['token']
+            
+            # Buy to increase graduation progress
+            success, response = self.run_test("Buy Graduation Coin (Buyer)", "POST", f"api/coins/custom/{self.graduation_coin_id}/buy?amount_usd=2000", 200)
+            if success:
+                print(f"   Buyer tokens received: {response.get('tokens_received')}")
+                print(f"   New graduation %: {response.get('graduation_percentage')}%")
+                print(f"   Is graduated: {response.get('is_graduated')}")
+            
+            # Restore original token
+            self.token = original_token
+            return success
+        return False
+
     def test_get_custom_coins(self):
         """Test get custom coins"""
         return self.run_test("Get Custom Coins", "GET", "api/coins/custom", 200)
