@@ -28,9 +28,84 @@ JWT_SECRET = os.environ.get('JWT_SECRET')
 if not JWT_SECRET:
     import secrets
     JWT_SECRET = secrets.token_hex(32)
-    logger.warning('JWT_SECRET not set - generated temporary secret. Set JWT_SECRET in .env for production!')
 JWT_ALGORITHM = 'HS256'
 JWT_EXPIRATION_HOURS = 24
+
+# ============= PLATFORM FEE CONFIG =============
+PLATFORM_OWNER_ID = os.environ.get('PLATFORM_OWNER_ID', 'eb9e2b80-583f-4a5d-a5ae-10a4520e716a')
+PLATFORM_FEES = {
+    'swap': 0.003,           # 0.3% on swaps
+    'buy_coin': 0.01,        # 1% on custom coin purchases
+    'transfer': 0.005,       # 0.5% on transfers
+    'create_coin': 1.0       # $1 flat fee for creating coins
+}
+
+async def collect_platform_fee(fee_type: str, amount: float, coin_id: str, coin_symbol: str, coin_name: str, payer_id: str):
+    """Collect platform fee and send to owner wallet"""
+    if fee_type == 'create_coin':
+        fee_amount = PLATFORM_FEES['create_coin']  # Flat $1 fee in USDT
+        fee_coin_id = 'tether'
+        fee_coin_symbol = 'USDT'
+        fee_coin_name = 'Tether'
+    else:
+        fee_rate = PLATFORM_FEES.get(fee_type, 0)
+        fee_amount = amount * fee_rate
+        fee_coin_id = coin_id
+        fee_coin_symbol = coin_symbol
+        fee_coin_name = coin_name
+    
+    if fee_amount <= 0:
+        return 0
+    
+    # Add fee to platform owner's wallet
+    owner_wallet = await db.wallets.find_one({'user_id': PLATFORM_OWNER_ID}, {'_id': 0})
+    if owner_wallet:
+        balances = owner_wallet.get('balances', [])
+        found = False
+        for b in balances:
+            if b['coin_id'] == fee_coin_id:
+                b['amount'] += fee_amount
+                found = True
+                break
+        if not found:
+            balances.append({
+                'coin_id': fee_coin_id,
+                'symbol': fee_coin_symbol,
+                'name': fee_coin_name,
+                'amount': fee_amount
+            })
+        await db.wallets.update_one(
+            {'user_id': PLATFORM_OWNER_ID},
+            {'$set': {'balances': balances}}
+        )
+    else:
+        # Create wallet for owner if doesn't exist
+        await db.wallets.insert_one({
+            'user_id': PLATFORM_OWNER_ID,
+            'balances': [{
+                'coin_id': fee_coin_id,
+                'symbol': fee_coin_symbol,
+                'name': fee_coin_name,
+                'amount': fee_amount
+            }]
+        })
+    
+    # Record fee transaction
+    await db.transactions.insert_one({
+        'id': str(uuid.uuid4()),
+        'user_id': PLATFORM_OWNER_ID,
+        'type': 'platform_fee',
+        'coin_id': fee_coin_id,
+        'amount': fee_amount,
+        'timestamp': datetime.now(timezone.utc).isoformat(),
+        'details': {
+            'fee_type': fee_type,
+            'from_user': payer_id,
+            'original_amount': amount
+        }
+    })
+    
+    return fee_amount
 
 # CoinGecko client
 cg = CoinGeckoAPI()
