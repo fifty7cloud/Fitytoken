@@ -266,6 +266,20 @@ def main():
     print("\n📋 Testing Transactions...")
     tester.test_get_transactions()
     
+    # Test new wallet & payment features
+    print("\n💳 Testing Payment Packages...")
+    tester.test_get_payment_packages()
+    
+    print("\n🔗 Testing External Wallet Connection...")
+    tester.test_connect_external_wallet()
+    tester.test_get_external_wallets()
+    
+    print("\n💸 Testing User Transfer...")
+    tester.test_transfer_to_user()
+    
+    print("\n🛒 Testing Buy Tokens...")
+    tester.test_buy_tokens_checkout()
+    
     # Print final results
     print("\n" + "=" * 50)
     print(f"📊 Final Results: {tester.tests_passed}/{tester.tests_run} tests passed")
