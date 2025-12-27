@@ -309,7 +309,17 @@ async def create_custom_coin(data: CustomCoinCreate, user: dict = Depends(get_cu
         'creator_id': user['id'],
         'description': data.description or '',
         'icon_url': data.icon_url or '',
-        'created_at': datetime.now(timezone.utc).isoformat()
+        'created_at': datetime.now(timezone.utc).isoformat(),
+        # Graduation system
+        'graduation_enabled': data.enable_graduation,
+        'graduation_target': data.graduation_target if data.enable_graduation else 0,
+        'graduation_progress': 0.0,
+        'graduation_percentage': 0.0,
+        'is_graduated': not data.enable_graduation,  # If graduation disabled, already "graduated"
+        'is_presale': data.enable_graduation,  # Start in presale if graduation enabled
+        'creator_has_bought': False,
+        'presale_buyers': [],  # List of user IDs who bought during presale
+        'presale_amounts': {}  # user_id -> amount mapping
     }
     await db.custom_coins.insert_one(coin_doc)
     
@@ -336,15 +346,201 @@ async def create_custom_coin(data: CustomCoinCreate, user: dict = Depends(get_cu
         'coin_id': coin_id,
         'amount': data.initial_supply,
         'timestamp': datetime.now(timezone.utc).isoformat(),
-        'details': {'coin_name': data.name, 'symbol': data.symbol.upper()}
+        'details': {'coin_name': data.name, 'symbol': data.symbol.upper(), 'graduation_enabled': data.enable_graduation}
     })
     
-    return CustomCoinResponse(**{k: v for k, v in coin_doc.items() if k != '_id'})
+    response_doc = {k: v for k, v in coin_doc.items() if k not in ['_id', 'presale_buyers', 'presale_amounts']}
+    response_doc['presale_buyers'] = len(coin_doc.get('presale_buyers', []))
+    return CustomCoinResponse(**response_doc)
 
 @api_router.get('/coins/custom', response_model=List[CustomCoinResponse])
 async def get_custom_coins():
     coins = await db.custom_coins.find({}, {'_id': 0}).to_list(100)
-    return [CustomCoinResponse(**coin) for coin in coins]
+    result = []
+    for coin in coins:
+        response_doc = {k: v for k, v in coin.items() if k not in ['presale_buyers', 'presale_amounts']}
+        response_doc['presale_buyers'] = len(coin.get('presale_buyers', []))
+        # Set defaults for older coins without graduation fields
+        response_doc.setdefault('graduation_enabled', False)
+        response_doc.setdefault('graduation_target', 0)
+        response_doc.setdefault('graduation_progress', 0)
+        response_doc.setdefault('graduation_percentage', 0)
+        response_doc.setdefault('is_graduated', True)
+        response_doc.setdefault('is_presale', False)
+        response_doc.setdefault('creator_has_bought', False)
+        result.append(CustomCoinResponse(**response_doc))
+    return result
+
+@api_router.get('/coins/custom/{coin_id}')
+async def get_custom_coin(coin_id: str):
+    """Get a single custom coin by ID"""
+    coin = await db.custom_coins.find_one({'id': coin_id}, {'_id': 0})
+    if not coin:
+        raise HTTPException(status_code=404, detail='Coin not found')
+    
+    response_doc = {k: v for k, v in coin.items() if k not in ['presale_buyers', 'presale_amounts']}
+    response_doc['presale_buyers'] = len(coin.get('presale_buyers', []))
+    response_doc.setdefault('graduation_enabled', False)
+    response_doc.setdefault('graduation_target', 0)
+    response_doc.setdefault('graduation_progress', 0)
+    response_doc.setdefault('graduation_percentage', 0)
+    response_doc.setdefault('is_graduated', True)
+    response_doc.setdefault('is_presale', False)
+    response_doc.setdefault('creator_has_bought', False)
+    return response_doc
+
+@api_router.post('/coins/custom/{coin_id}/buy')
+async def buy_custom_coin(coin_id: str, amount_usd: float, user: dict = Depends(get_current_user)):
+    """Buy a custom coin during presale or after graduation"""
+    if amount_usd <= 0:
+        raise HTTPException(status_code=400, detail='Amount must be positive')
+    
+    coin = await db.custom_coins.find_one({'id': coin_id}, {'_id': 0})
+    if not coin:
+        raise HTTPException(status_code=404, detail='Coin not found')
+    
+    is_creator = coin['creator_id'] == user['id']
+    graduation_enabled = coin.get('graduation_enabled', False)
+    is_presale = coin.get('is_presale', False)
+    creator_has_bought = coin.get('creator_has_bought', False)
+    
+    # Check if in presale and creator hasn't bought yet
+    if graduation_enabled and is_presale and not creator_has_bought and not is_creator:
+        raise HTTPException(status_code=400, detail='Creator must make the first purchase to enable presale')
+    
+    # Check if user has enough USDT
+    wallet = await db.wallets.find_one({'user_id': user['id']}, {'_id': 0})
+    if not wallet:
+        raise HTTPException(status_code=404, detail='Wallet not found')
+    
+    usdt_balance = 0
+    balances = wallet.get('balances', [])
+    for b in balances:
+        if b['coin_id'] == 'tether':
+            usdt_balance = b['amount']
+            break
+    
+    if usdt_balance < amount_usd:
+        raise HTTPException(status_code=400, detail='Insufficient USDT balance')
+    
+    # Calculate tokens to receive
+    token_price = coin.get('current_price', 0.01)
+    tokens_received = amount_usd / token_price
+    
+    # Deduct USDT from buyer
+    for b in balances:
+        if b['coin_id'] == 'tether':
+            b['amount'] -= amount_usd
+            break
+    
+    # Add tokens to buyer (or track for presale)
+    if graduation_enabled and is_presale and not coin.get('is_graduated', False):
+        # Store in presale_amounts, tokens distributed after graduation
+        presale_amounts = coin.get('presale_amounts', {})
+        presale_amounts[user['id']] = presale_amounts.get(user['id'], 0) + tokens_received
+        presale_buyers = coin.get('presale_buyers', [])
+        if user['id'] not in presale_buyers:
+            presale_buyers.append(user['id'])
+        
+        # Update graduation progress
+        new_progress = coin.get('graduation_progress', 0) + amount_usd
+        new_percentage = min(100, (new_progress / coin['graduation_target']) * 100)
+        is_now_graduated = new_percentage >= 100
+        
+        # Update coin
+        update_data = {
+            'presale_amounts': presale_amounts,
+            'presale_buyers': presale_buyers,
+            'graduation_progress': new_progress,
+            'graduation_percentage': new_percentage,
+        }
+        
+        if is_creator and not creator_has_bought:
+            update_data['creator_has_bought'] = True
+        
+        if is_now_graduated:
+            update_data['is_graduated'] = True
+            update_data['is_presale'] = False
+            # Distribute tokens to all presale buyers
+            for buyer_id, buyer_tokens in presale_amounts.items():
+                buyer_wallet = await db.wallets.find_one({'user_id': buyer_id}, {'_id': 0})
+                if buyer_wallet:
+                    buyer_balances = buyer_wallet.get('balances', [])
+                    found = False
+                    for bb in buyer_balances:
+                        if bb['coin_id'] == coin_id:
+                            bb['amount'] += buyer_tokens
+                            found = True
+                            break
+                    if not found:
+                        buyer_balances.append({
+                            'coin_id': coin_id,
+                            'symbol': coin['symbol'],
+                            'name': coin['name'],
+                            'amount': buyer_tokens
+                        })
+                    await db.wallets.update_one(
+                        {'user_id': buyer_id},
+                        {'$set': {'balances': buyer_balances}}
+                    )
+        
+        await db.custom_coins.update_one({'id': coin_id}, {'$set': update_data})
+        
+        # Update buyer's USDT balance
+        await db.wallets.update_one(
+            {'user_id': user['id']},
+            {'$set': {'balances': balances}}
+        )
+    else:
+        # Direct purchase (graduated coin)
+        found = False
+        for b in balances:
+            if b['coin_id'] == coin_id:
+                b['amount'] += tokens_received
+                found = True
+                break
+        if not found:
+            balances.append({
+                'coin_id': coin_id,
+                'symbol': coin['symbol'],
+                'name': coin['name'],
+                'amount': tokens_received
+            })
+        
+        await db.wallets.update_one(
+            {'user_id': user['id']},
+            {'$set': {'balances': balances}}
+        )
+    
+    # Record transaction
+    await db.transactions.insert_one({
+        'id': str(uuid.uuid4()),
+        'user_id': user['id'],
+        'type': 'presale_buy' if (graduation_enabled and is_presale) else 'coin_buy',
+        'coin_id': coin_id,
+        'amount': tokens_received,
+        'timestamp': datetime.now(timezone.utc).isoformat(),
+        'details': {
+            'amount_usd': amount_usd,
+            'token_price': token_price,
+            'is_presale': graduation_enabled and is_presale,
+            'coin_name': coin['name'],
+            'symbol': coin['symbol']
+        }
+    })
+    
+    # Get updated coin data
+    updated_coin = await db.custom_coins.find_one({'id': coin_id}, {'_id': 0})
+    
+    return {
+        'success': True,
+        'tokens_received': tokens_received,
+        'amount_paid': amount_usd,
+        'is_presale': graduation_enabled and is_presale and not updated_coin.get('is_graduated', False),
+        'graduation_percentage': updated_coin.get('graduation_percentage', 0),
+        'is_graduated': updated_coin.get('is_graduated', False),
+        'message': 'Tokens will be distributed when graduation reaches 100%' if (graduation_enabled and is_presale and not updated_coin.get('is_graduated', False)) else 'Tokens added to wallet'
+    }
 
 # ============= PRICE CACHE =============
 # Simple in-memory cache for prices to avoid rate limits
