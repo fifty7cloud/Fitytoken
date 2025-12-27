@@ -17,6 +17,7 @@ import Transactions from './pages/Transactions';
 import BuyTokens from './pages/BuyTokens';
 import ConnectWallet from './pages/ConnectWallet';
 import Transfer from './pages/Transfer';
+import CoinDetail from './pages/CoinDetail';
 
 // Protected Route wrapper
 function ProtectedRoute({ children }) {
@@ -104,6 +105,7 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
+        <Route path="/coin/:coinId" element={<><Navbar /><CoinDetail /></>} />
       </Routes>
     </>
   );
